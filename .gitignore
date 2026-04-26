@@ -7,8 +7,6 @@ rustscope-last.json
 CACHEDIR.TAG
 target/debug/*
 # Environment files
-.env
-.env.*
 *.env
 
 # IDE and editor files
@@ -66,3 +64,4 @@ rls/
 rust-toolchain
 rust-toolchain.toml
 .cargo/
+config.bat
