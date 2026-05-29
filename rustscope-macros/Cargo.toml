@@ -3,6 +3,12 @@ name = "rustscope-macros"
 version = "0.3.0"
 edition = "2021"
 description = "Proc-macro attributes for the RustScope profiler"
+license = "MIT"
+readme = "../README.md"
+repository = "https://github.com/anurag/rustscope"
+homepage = "https://github.com/anurag/rustscope"
+keywords = ["rust", "profiling", "macros", "proc-macro"]
+categories = ["development-tools::profiling"]
 
 [lib]
 proc-macro = true
