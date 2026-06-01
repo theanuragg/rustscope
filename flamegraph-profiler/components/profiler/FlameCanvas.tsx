@@ -7,13 +7,13 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import type { ProfileFrame, ProfilerState, LayoutFrame } from "@/types/profiler";
+import type { ProfileFrame, ProfilerState, ProfilerAction, LayoutFrame } from "@/types/profiler";
 import { computeLayout, truncateLabel } from "@/lib/layout";
-import { frameColor } from "@/lib/colors";
 
 interface Props {
   frames: ProfileFrame[];
   state: ProfilerState;
+  dispatch: React.Dispatch<ProfilerAction>;
   onZoomIn: (frame: ProfileFrame) => void;
   onHover: (frame: ProfileFrame | null) => void;
   width: number;
@@ -23,15 +23,15 @@ const ROW_HEIGHT = 22;
 const GAP = 1;
 const FONT = "11px 'JetBrains Mono', monospace";
 
-export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) {
+export function FlameCanvas({ frames, state, dispatch, onZoomIn, onHover, width }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [tooltipFrame, setTooltipFrame] = useState<{
     frame: LayoutFrame;
     x: number;
     y: number;
   } | null>(null);
+  const dragRef = useRef<{ startX: number; startPanX: number } | null>(null);
 
-  // Compute layout — expensive, memoised
   const { layout, totalHeight } = useMemo(
     () =>
       computeLayout(frames, {
@@ -43,7 +43,6 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     [frames, state, width]
   );
 
-  // Draw to canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -57,7 +56,6 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     if (!ctx) return;
     ctx.scale(dpr, dpr);
 
-    // Background
     ctx.fillStyle = "#fafaf8";
     ctx.fillRect(0, 0, width, totalHeight);
 
@@ -65,13 +63,11 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     ctx.textBaseline = "middle";
 
     for (const f of layout) {
-      // Frame rect
       ctx.fillStyle = f.color;
       ctx.beginPath();
       roundRect(ctx, f.px + GAP, f.py, Math.max(f.pw - GAP * 2, 0.5), ROW_HEIGHT, 2);
       ctx.fill();
 
-      // Label
       if (f.pw > 20) {
         const label = truncateLabel(f.displayName, f.pw - 8);
         if (label) {
@@ -82,10 +78,8 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     }
   }, [layout, totalHeight, width]);
 
-  // Hit test — find frame under cursor
   const hitTest = useCallback(
     (cx: number, cy: number): LayoutFrame | null => {
-      // Search in reverse (topmost drawn = last)
       for (let i = layout.length - 1; i >= 0; i--) {
         const f = layout[i];
         if (cx >= f.px && cx <= f.px + f.pw && cy >= f.py && cy <= f.py + ROW_HEIGHT) {
@@ -97,30 +91,91 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     [layout]
   );
 
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      const newLevel = state.zoomLevel * delta;
+      dispatch({ type: "SET_ZOOM_LEVEL", zoomLevel: newLevel });
+    },
+    [state.zoomLevel, dispatch]
+  );
+
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      dragRef.current = { startX: e.clientX, startPanX: state.panX };
+    },
+    [state.panX]
+  );
+
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
-      const rect = canvasRef.current!.getBoundingClientRect();
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
+
+      if (dragRef.current) {
+        const dx = e.clientX - dragRef.current.startX;
+        const panDelta = (dx / width) * 100;
+        dispatch({ type: "SET_PAN_X", panX: dragRef.current.startPanX - panDelta });
+        setTooltipFrame(null);
+        onHover(null);
+        return;
+      }
+
       const hit = hitTest(cx, cy);
       onHover(hit);
+      canvas.style.cursor = hit ? "pointer" : "default";
       setTooltipFrame(hit ? { frame: hit, x: cx, y: cy } : null);
     },
-    [hitTest, onHover]
+    [hitTest, onHover, dispatch, width]
   );
+
+  const handleMouseUp = useCallback(() => {
+    if (dragRef.current) {
+      const wasDragging = Math.abs(dragRef.current.startPanX - state.panX) > 0.1;
+      if (!wasDragging) {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const cx = dragRef.current.startX - rect.left;
+        const cy = 0;
+        const hit = hitTest(cx, cy);
+        if (hit) onZoomIn(hit);
+      }
+    }
+    dragRef.current = null;
+  }, [state.panX, hitTest, onZoomIn]);
 
   const handleMouseLeave = useCallback(() => {
     onHover(null);
     setTooltipFrame(null);
+    dragRef.current = null;
   }, [onHover]);
+
+  const doubleClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (dragRef.current) return;
       const rect = canvasRef.current!.getBoundingClientRect();
       const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
-      if (hit) onZoomIn(hit);
+      if (hit) {
+        if (doubleClickTimerRef.current) {
+          clearTimeout(doubleClickTimerRef.current);
+          doubleClickTimerRef.current = null;
+          dispatch({ type: "ZOOM_RESET" });
+          return;
+        }
+        doubleClickTimerRef.current = setTimeout(() => {
+          doubleClickTimerRef.current = null;
+          onZoomIn(hit);
+        }, 250);
+      }
     },
-    [hitTest, onZoomIn]
+    [hitTest, onZoomIn, dispatch]
   );
 
   return (
@@ -128,10 +183,18 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
       <canvas
         ref={canvasRef}
         style={{ cursor: "pointer", display: "block" }}
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         onClick={handleClick}
       />
+      {state.zoomLevel !== 1 && (
+        <div className="absolute top-2 right-2 bg-white/90 border border-stone-200 rounded-lg px-2 py-1 text-[10px] font-mono text-stone-500 pointer-events-none select-none">
+          {state.zoomLevel.toFixed(1)}×
+        </div>
+      )}
       {tooltipFrame && (
         <FrameTooltip
           frame={tooltipFrame.frame}
@@ -143,8 +206,6 @@ export function FlameCanvas({ frames, state, onZoomIn, onHover, width }: Props) 
     </div>
   );
 }
-
-// ─── Tooltip ────────────────────────────────────────────────────────────────
 
 import { formatNs, formatBytes } from "@/lib/demangle";
 
@@ -206,7 +267,7 @@ function FrameTooltip({
         </div>
       </div>
       <p className="text-[10px] text-stone-400 mt-2 border-t border-stone-100 pt-1">
-        click to zoom into this call tree
+        scroll to zoom · drag to pan · single-click zoom in · double-click reset
       </p>
     </div>
   );
@@ -220,8 +281,6 @@ function StatRow({ label, value }: { label: string; value: string }) {
     </>
   );
 }
-
-// ─── Canvas roundRect polyfill ───────────────────────────────────────────────
 
 function roundRect(
   ctx: CanvasRenderingContext2D,

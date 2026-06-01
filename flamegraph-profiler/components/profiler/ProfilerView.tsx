@@ -166,6 +166,7 @@ function FlamegraphTab({ data, state, dispatch, containerRef, canvasWidth }: any
             <FlameCanvas
               frames={frames}
               state={state}
+              dispatch={dispatch}
               onZoomIn={handleZoomIn}
               onHover={handleHover}
               width={canvasWidth}

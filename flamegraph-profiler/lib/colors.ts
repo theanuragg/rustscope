@@ -1,29 +1,33 @@
-import type { FrameLayer, ChartType } from "@/types/profiler";
+import type { FrameLayer, ChartType, LayoutFrame } from "@/types/profiler";
 
-// ─── Flame palette (warm) ────────────────────────────────────────────────────
-const FLAME: Record<FrameLayer, { bg: string; text: string }> = {
-  kernel:  { bg: "#b83000", text: "rgba(255,220,200,0.95)" },
-  std:     { bg: "#e05500", text: "rgba(255,230,190,0.9)"  },
-  runtime: { bg: "#d04000", text: "rgba(255,225,185,0.9)"  },
-  crate:   { bg: "#e89000", text: "#2a1400"                },
-  dep:     { bg: "#b07840", text: "#1e1000"                },
-  alloc:   { bg: "#4a8840", text: "rgba(210,240,200,0.9)"  },
-  unknown: { bg: "#787060", text: "rgba(230,225,215,0.8)"  },
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+const HUE_RANGES: Record<FrameLayer, [number, number]> = {
+  kernel:  [0, 20],
+  std:     [25, 45],
+  runtime: [15, 35],
+  crate:   [200, 280],
+  dep:     [160, 200],
+  alloc:   [100, 140],
+  unknown: [40, 60],
 };
 
-// ─── Icicle palette (cool blue) ──────────────────────────────────────────────
-const ICICLE: Record<FrameLayer, { bg: string; text: string }> = {
-  kernel:  { bg: "#0c3870", text: "rgba(200,225,255,0.95)" },
-  std:     { bg: "#1458a8", text: "rgba(210,232,255,0.92)" },
-  runtime: { bg: "#1870c8", text: "rgba(215,235,255,0.92)" },
-  crate:   { bg: "#3090e8", text: "rgba(240,250,255,0.95)" },
-  dep:     { bg: "#5aaae0", text: "rgba(240,250,255,0.9)"  },
-  alloc:   { bg: "#3a8a5a", text: "rgba(210,245,225,0.9)"  },
-  unknown: { bg: "#607898", text: "rgba(220,235,255,0.8)"  },
-};
+function hsl(h: number, s: number, l: number): string {
+  return `hsl(${h}, ${s}%, ${l}%)`;
+}
+
+function textColorForBg(h: number, l: number): string {
+  return l < 50 ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.75)";
+}
 
 export function frameColor(
-  layer: FrameLayer,
+  frame: LayoutFrame | { name: string; layer: FrameLayer; totalPct: number },
   chartType: ChartType,
   opts: { isSearchHit?: boolean; isSearchActive?: boolean } = {}
 ): { bg: string; text: string } {
@@ -31,31 +35,50 @@ export function frameColor(
     if (opts.isSearchHit) {
       return { bg: "#f5c400", text: "#1a1000" };
     }
-    // Dim non-matches heavily
     return { bg: chartType === "icicle" ? "#c8d8ec" : "#e8d8c8", text: "transparent" };
   }
 
-  return chartType === "icicle" ? ICICLE[layer] : FLAME[layer];
+  const hotness = Math.min(frame.totalPct / 100, 1);
+
+  if (chartType === "icicle") {
+    const [hMin, hMax] = HUE_RANGES[frame.layer];
+    const hue = hMin + hashStr(frame.name) % (hMax - hMin);
+    const lightness = 30 + hotness * 40;
+    const saturation = 40 + hotness * 40;
+    return {
+      bg: hsl(hue, saturation, lightness),
+      text: textColorForBg(hue, lightness),
+    };
+  }
+
+  const [hMin, hMax] = HUE_RANGES[frame.layer];
+  const hue = hMin + hashStr(frame.name) % (hMax - hMin);
+  const saturation = 70 + hotness * 30;
+  const lightness = 55 - hotness * 30;
+  return {
+    bg: hsl(hue, saturation, lightness),
+    text: textColorForBg(hue, lightness),
+  };
 }
 
-/** UI accent colour that matches the current chart type */
 export function accentColor(chartType: ChartType): string {
   return chartType === "icicle" ? "#1560b0" : "#d04800";
 }
 
-/** Legend entries for the current chart type */
 export function legendEntries(chartType: ChartType): Array<{
   bg: string; layer: FrameLayer; label: string
 }> {
   const entries = [
-    { layer: "kernel",  label: "kernel / syscall" },
-    { layer: "std",     label: "std / core / alloc" },
-    { layer: "runtime", label: "async runtime (tokio…)" },
-    { layer: "crate",   label: "your crate" },
-    { layer: "dep",     label: "dependencies" },
-    { layer: "alloc",   label: "allocator" },
-    { layer: "unknown", label: "unknown / inlined" },
-  ].map((e) => ({ ...e, ...frameColor(e.layer as FrameLayer, chartType) }));
-
-  return entries as Array<{ bg: string; layer: FrameLayer; label: string }>;
+    { layer: "kernel" as FrameLayer,  label: "kernel / syscall" },
+    { layer: "std" as FrameLayer,     label: "std / core / alloc" },
+    { layer: "runtime" as FrameLayer, label: "async runtime (tokio…)" },
+    { layer: "crate" as FrameLayer,   label: "your crate" },
+    { layer: "dep" as FrameLayer,     label: "dependencies" },
+    { layer: "alloc" as FrameLayer,   label: "allocator" },
+    { layer: "unknown" as FrameLayer, label: "unknown / inlined" },
+  ].map((e) => ({
+    ...e,
+    ...frameColor({ name: "", layer: e.layer, totalPct: 0.5 }, chartType),
+  }));
+  return entries;
 }

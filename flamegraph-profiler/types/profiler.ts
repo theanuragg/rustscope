@@ -90,6 +90,8 @@ export interface ProfileData {
   hotspotSnapshots?: ProfileHotspotSnapshot[];
   /** Raw uploaded JSON */
   raw?: any;
+  /** Benchmark screenshots uploaded alongside the profile */
+  screenshots?: string[];
 }
 
 export interface ProfileRollup {
@@ -193,6 +195,10 @@ export interface ProfilerState {
   chartType: ChartType;
   /** Current zoom stack — each entry is a frame we've zoomed into */
   zoomStack: ProfileFrame[];
+  /** Zoom level multiplier (1 = normal, >1 = zoomed in) */
+  zoomLevel: number;
+  /** Pan offset X in percentage */
+  panX: number;
   /** Search query */
   search: string;
   /** Active layer filters (empty = show all) */
@@ -211,6 +217,8 @@ export type ProfilerAction =
   | { type: "ZOOM_IN"; frame: ProfileFrame }
   | { type: "ZOOM_TO"; depth: number }
   | { type: "ZOOM_RESET" }
+  | { type: "SET_ZOOM_LEVEL"; zoomLevel: number }
+  | { type: "SET_PAN_X"; panX: number }
   | { type: "SET_SEARCH"; search: string }
   | { type: "TOGGLE_LAYER"; layer: FrameLayer }
   | { type: "RESET_LAYERS" }

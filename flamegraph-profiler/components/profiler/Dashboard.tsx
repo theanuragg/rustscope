@@ -14,6 +14,7 @@ import { LocksTab } from "./LocksTab";
 import { CompareTab } from "./CompareTab";
 import { FloatingPanel } from "./FloatingPanel";
 import { ContextMenu } from "./ContextMenu";
+import { BenchmarkScreenshots } from "./BenchmarkScreenshots";
 
 interface Props {
   data: ProfileData;
@@ -28,6 +29,7 @@ export function Dashboard({ data, onReset }: Props) {
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number } | null>(null);
   const [showFrameInfo, setShowFrameInfo] = useState(true);
   const [showStatsPanel, setShowStatsPanel] = useState(true);
+  const [showScreenshots, setShowScreenshots] = useState(false);
 
   const startResizing = useCallback(() => {
     setIsResizing(true);
@@ -80,6 +82,8 @@ export function Dashboard({ data, onReset }: Props) {
         setActiveTab("Async");
       } else if (key === "7") {
         setActiveTab("Locks");
+      } else if (key === "s" && !e.ctrlKey && !e.metaKey) {
+        setShowScreenshots((prev) => !prev);
       } else if (key === "escape") {
         setShowFrameInfo(false);
         setShowStatsPanel(false);
@@ -171,6 +175,14 @@ export function Dashboard({ data, onReset }: Props) {
               {tab}
             </button>
           ))}
+          <div className="w-[1px] h-[16px] bg-[var(--border2)] mx-1" />
+          <button
+            onClick={() => setShowScreenshots(true)}
+            className="tracy-button px-3"
+            title="Upload / view benchmark screenshots"
+          >
+            📷 SS
+          </button>
         </div>
 
         <div className="w-[1px] h-[16px] bg-[var(--border2)] mx-1" />
@@ -311,6 +323,12 @@ export function Dashboard({ data, onReset }: Props) {
           onClose={() => setContextMenu(null)}
         />
       )}
+
+      {/* BENCHMARK SCREENSHOTS */}
+      <BenchmarkScreenshots
+        isOpen={showScreenshots}
+        onClose={() => setShowScreenshots(false)}
+      />
     </div>
   );
 }

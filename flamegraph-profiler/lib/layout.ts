@@ -19,7 +19,7 @@ export function computeLayout(
   opts: LayoutOptions
 ): { layout: LayoutFrame[]; totalHeight: number } {
   const { width, rowHeight, gap, state } = opts;
-  const { zoomStack, chartType, search, layerFilters } = state;
+  const { zoomStack, chartType, search, layerFilters, zoomLevel, panX } = state;
 
   // Determine zoom window
   let xMin = 0;
@@ -31,6 +31,14 @@ export function computeLayout(
     xMin = z.x;
     xMax = z.x + z.w;
     minDepth = z.depth;
+  }
+
+  // Apply scroll-based zoom and pan
+  if (zoomLevel !== 1) {
+    const center = (xMin + xMax) / 2;
+    const halfRange = ((xMax - xMin) / zoomLevel) / 2;
+    xMin = center - halfRange + panX;
+    xMax = center + halfRange + panX;
   }
 
   const xScale = 100 / (xMax - xMin);
@@ -73,7 +81,7 @@ export function computeLayout(
         : totalHeight - (depthOffset + 1) * (rowHeight + gap);
 
     const isSearchHit = isSearchActive && f.displayName.toLowerCase().includes(sl);
-    const colors = frameColor(f.layer, chartType, {
+    const colors = frameColor({ name: f.name, layer: f.layer, totalPct: f.totalPct }, chartType, {
       isSearchHit,
       isSearchActive,
     });

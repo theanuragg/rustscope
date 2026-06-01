@@ -4,6 +4,8 @@ export const initialState: ProfilerState = {
   mode: "timeline",
   chartType: "flame",
   zoomStack: [],
+  zoomLevel: 1,
+  panX: 0,
   search: "",
   layerFilters: new Set(),
   collapseInlines: false,
@@ -46,7 +48,13 @@ export function profilerReducer(
     }
 
     case "ZOOM_RESET":
-      return { ...state, zoomStack: [], hoveredFrame: null };
+      return { ...state, zoomStack: [], zoomLevel: 1, panX: 0, hoveredFrame: null };
+
+    case "SET_ZOOM_LEVEL":
+      return { ...state, zoomLevel: Math.max(0.5, Math.min(20, action.zoomLevel)) };
+
+    case "SET_PAN_X":
+      return { ...state, panX: action.panX };
 
     case "SET_SEARCH":
       return { ...state, search: action.search };
