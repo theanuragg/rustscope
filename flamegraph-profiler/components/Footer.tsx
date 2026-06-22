@@ -19,6 +19,12 @@ export function Footer() {
             About
           </Link>
           <Link
+            href="/plans"
+            className="text-[var(--accent)] hover:text-[var(--accent)] transition-colors font-semibold"
+          >
+            Plans
+          </Link>
+          <Link
             href="/releases"
             className="text-[var(--text1)] hover:text-[var(--accent)] transition-colors"
           >
